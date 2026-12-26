@@ -64,7 +64,7 @@ export default function Invite({ design, finish }: { design: Design; finish: Fin
           </select>
         </label>
         <p className="invite-choice">
-          Your choice so far is {design.name} in {finish.name}. <a href="#finishes">Change</a>
+          {design.name} in {finish.name}. <a href="#finishes">Change</a>
         </p>
         <button className="btn" disabled={status === 'sending'}>
           Invite TOPLY

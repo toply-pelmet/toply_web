@@ -4,7 +4,7 @@
 film's pelmet is seated, a pelmet lowers over the header and lights the page beneath it. Choosing a finish in
 Materials & Colours changes that pelmet too, so visitors live with their choice as they read.
 
-**Story.** Notice the bare rod, watch it disappear, learn what a pelmet is, choose a form, compare, choose a
+**Story.** Notice the bare rod, watch it disappear, rest on the detail, choose a form, compare, choose a
 finish, see it in a room, invite TOPLY home. The order follows the client's website flow document. Light moves
 from daylight to evening on the way down.
 
@@ -18,8 +18,8 @@ from daylight to evening on the way down.
 | `--lamp` | `#ffd6a8` | Light only: under the pelmet and on the selected finish |
 
 ## Type
-Mona Sans throughout. Headings use its widest cut (`font-stretch: 125%`, weight 340) to echo the logo and the
-long horizontal line of a pelmet. Text uses the normal width. Sentence case, no uppercase labels.
+Newsreader at its light display cut carries every heading: large, tight and in sentence case. Mona Sans sets
+the few lines of supporting text, the labels and the controls. No uppercase labels.
 
 ## Motion
 One authored moment: the pelmet lowering onto the page. Everything else answers a scroll, drag or choice.
@@ -31,4 +31,5 @@ collection-by-finish close views. They were modelled from the client's concept i
 replace them with photographs under the same file names when those exist.
 
 ## Wording
+Pictures do the explaining. A section gets a heading and at most one short sentence.
 The action is always "Invite TOPLY". Make no claims the client has not made.

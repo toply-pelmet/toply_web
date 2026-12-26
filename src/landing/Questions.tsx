@@ -1,23 +1,15 @@
 const QUESTIONS = [
   {
-    q: 'Can TOPLY go over my existing curtain rod?',
-    a: 'Often, yes. It depends on the window, the rod, its brackets and the space around them. We check this during the home consultation and recommend the right setup.',
+    q: 'Will it fit my window?',
+    a: 'TOPLY suits a range of windows and curtain setups, and is made to measure. We confirm yours at home.',
   },
   {
-    q: 'How long does installation take?',
-    a: 'About 15 minutes for a window, depending on its size and the wall around it. Installation is designed to be clean, without the disruption of traditional fitting.',
+    q: 'Can I keep my curtain rod?',
+    a: 'Often, yes. It depends on the rod, its brackets and the space around them.',
   },
   {
-    q: 'How do I know which size I need?',
-    a: 'You don’t need to. Every TOPLY is made to measure, so we take the dimensions, look at how your curtains hang and suggest a size that suits the window.',
-  },
-  {
-    q: 'Is it suitable for every window?',
-    a: 'TOPLY works with a range of window and curtain setups. A home consultation is the surest way to confirm yours.',
-  },
-  {
-    q: 'How do I look after it?',
-    a: 'Dust it gently with a soft cloth. Avoid harsh chemicals and abrasive cleaners, and follow the care instructions that come with your pelmet.',
+    q: 'How long does it take to install?',
+    a: 'About 15 minutes a window, depending on its size and the wall.',
   },
 ]
 

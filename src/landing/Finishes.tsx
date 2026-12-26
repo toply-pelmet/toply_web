@@ -56,7 +56,7 @@ export default function Finishes({ design, finish, onDesign, onFinish }: Props) 
             ))}
           </fieldset>
           <p className="finish-choice" aria-live="polite">
-            {label}. <a href="#invite">See it at home</a>
+            {label}
           </p>
         </div>
       </div>

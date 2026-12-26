@@ -13,8 +13,8 @@ export default function Collections({ design, onDesign }: { design: Design; onDe
             </button>
             <div className="panel-more">
               <p>{d.line}</p>
-              <a href="#finishes" onClick={() => onDesign(d)}>
-                See {d.name} in every finish
+              <a href="#finishes" aria-label={`View finishes for ${d.name}`} onClick={() => onDesign(d)}>
+                View finishes
               </a>
             </div>
           </article>

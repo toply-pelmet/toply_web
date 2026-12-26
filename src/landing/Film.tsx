@@ -116,7 +116,7 @@ export default function Film({ option, onSeated }: { option: string; onSeated: (
             return (
               <div key={c.frame} className={`caption${i === chapter ? ' is-on' : ''}${i < chapter ? ' is-past' : ''}`}>
                 <Title>{c.title}</Title>
-                <p>{c.body}</p>
+                {c.body && <p>{c.body}</p>}
                 {i === 0 && (
                   <a className="btn" href="#collections">
                     Explore TOPLY

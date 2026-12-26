@@ -22,12 +22,12 @@ export default function Landing({ option = DEFAULT_OPTION }: { option?: string }
       <Header hung={seated} finish={finish} />
       <main>
         <Film option={option} onSeated={setSeated} />
-        <section className="statement" aria-label="What a pelmet is">
-          <p>
-            A pelmet is the finished edge above a window. It covers the rod, the rings and the brackets, so all you see is
-            fabric and light.
-          </p>
-          <p>Made to measure for your windows. Professionally installed.</p>
+        <section className="detail" aria-labelledby="detail-title">
+          <img src={asset('renders/detail-aurora-walnut.webp')} alt="The curved end of a walnut TOPLY pelmet above a linen curtain" />
+          <div>
+            <h2 id="detail-title">Only fabric and light.</h2>
+            <p>Made to measure. Professionally installed.</p>
+          </div>
         </section>
         <Collections design={design} onDesign={setDesign} />
         <BeforeAfter />

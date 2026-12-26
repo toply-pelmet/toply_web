@@ -1,10 +1,10 @@
 import { asset } from './asset'
 
 export const DESIGNS = [
-  { id: 'linear', name: 'Linear', line: 'A straight, square front with one clean edge.', room: 'white' },
-  { id: 'aurora', name: 'Aurora', line: 'The ends curve back to the wall, with no hard corner.', room: 'white' },
-  { id: 'float', name: 'Float', line: 'The front stands off a darker frame, so it seems to hover.', room: 'white' },
-  { id: 'shadow', name: 'Shadow', line: 'A dark body above a slim, light lower edge.', room: 'black' },
+  { id: 'linear', name: 'Linear', line: 'Straight, square, quiet.', room: 'white' },
+  { id: 'aurora', name: 'Aurora', line: 'Soft, curving ends.', room: 'white' },
+  { id: 'float', name: 'Float', line: 'A front that seems to hover.', room: 'white' },
+  { id: 'shadow', name: 'Shadow', line: 'Dark, with a slim light edge.', room: 'black' },
 ] as const
 
 // `tone` is the colour of text and logo that stays legible on the finish.

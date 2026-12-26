@@ -12,10 +12,10 @@ export const FRAME_SRC = (index: number, option = DEFAULT_OPTION) => {
 // What the film shows, in order. `frame` is the 1-based frame at which each caption takes over.
 export const CHAPTERS = [
   { frame: 1, title: 'The detail you never knew was missing.', body: 'Modern pelmets for your home.' },
-  { frame: 14, title: 'A beautiful view, under a bare rod.', body: 'Rings, brackets and ends, all on show.' },
-  { frame: 34, title: 'The brackets come away.', body: 'Two TOPLY end pieces take their place.' },
-  { frame: 62, title: 'The front lowers over the rod.', body: 'One piece, made to the width of your window.' },
-  { frame: 82, title: 'Now it feels complete.', body: 'Only fabric, light and a clean edge.' },
+  { frame: 14, title: 'A beautiful view. A bare rod.' },
+  { frame: 34, title: 'The brackets come away.' },
+  { frame: 62, title: 'One piece settles over the rod.' },
+  { frame: 82, title: 'Now it feels complete.' },
 ]
 
 // The frame at which the pelmet is seated on the window.
