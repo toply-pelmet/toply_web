@@ -1,36 +1,51 @@
 import { asset } from './asset'
 
-export const OPTIONS = ['option-1', 'option-2']
-export const DEFAULT_OPTION = 'option-1'
-export const FRAME_COUNT = 100
-
-export const FRAME_SRC = (index: number, option = DEFAULT_OPTION) => {
-  const dir = OPTIONS.includes(option) ? option : DEFAULT_OPTION
-  return asset(`frames/hero/${dir}/${String(index + 1).padStart(4, '0')}.webp`)
+/** Full pictures of the room, in the order the light changes. */
+export const PLATES = {
+  bare: asset('film/bare.webp'),
+  fitted: asset('film/fitted.webp'),
+  glow: asset('film/glow.webp'),
+  lamps: asset('film/lamps.webp'),
+  sun: asset('film/sun.webp'),
 }
 
-// What the film shows, in order. `frame` is the 1-based frame at which each caption takes over.
+/** The fitting itself only changes this part of the picture, so it is stored as strips over `bare`. */
+export const STRIP = { x: 0.26, y: 0.06, w: 0.64, h: 0.24 }
+export const STRIP_COUNT = 40
+export const stripSrc = (index: number) => asset(`film/strip-${String(index + 1).padStart(2, '0')}.webp`)
+
+// Everything below is timed as a share of the film, from 0 to 1.
+
+/** [time, strip shown]. Brackets leave, end pieces arrive, then the pelmet is fitted. */
+export const FITTING = [
+  [0.13, -1],
+  [0.31, 7],
+  [0.35, 7],
+  [0.52, 19],
+  [0.55, 19],
+  [0.76, 39],
+] as const
+
+/** The first strip with the pelmet in it. */
+export const PELMET_STRIP = 20
+
+/** Each plate fades in over the one before it. */
+export const LIGHTING = [
+  { plate: 'glow', from: 0.78, to: 0.84 },
+  { plate: 'lamps', from: 0.84, to: 0.89 },
+  { plate: 'sun', from: 0.88, to: 0.97 },
+] as const
+
+/** The pelmet is seated on the window. */
+export const SEATED = 0.76
+
 export const CHAPTERS = [
-  { frame: 1, title: 'The detail you never knew was missing.', body: 'Modern pelmets for your home.' },
-  { frame: 14, title: 'A beautiful view. A bare rod.' },
-  { frame: 34, title: 'The brackets come away.' },
-  { frame: 62, title: 'One piece settles over the rod.' },
-  { frame: 82, title: 'Now it feels complete.' },
+  { from: 0, title: 'The detail you never knew was missing.', body: 'Modern pelmets for your home.' },
+  { from: 0.14, title: 'A room, and a bare rod.' },
+  { from: 0.35, title: 'The brackets come away.' },
+  { from: 0.55, title: 'One piece settles over the rod.' },
+  { from: 0.8, title: 'Now it feels like home.' },
 ]
 
-// The frame at which the pelmet is seated on the window.
-export const SEATED_FRAME = 80
-
-// The camera moves, so narrow screens follow the window: [frame, window centre as a share of the width].
-const WINDOW_PATH = [
-  [1, 0.555], [8, 0.572], [15, 0.607], [22, 0.66], [29, 0.7], [64, 0.705], [85, 0.69], [90, 0.627], [95, 0.58], [100, 0.56],
-]
-
-export function windowCentre(index: number) {
-  const frame = index + 1
-  const next = WINDOW_PATH.findIndex(([f]) => f >= frame)
-  if (next <= 0) return WINDOW_PATH[0][1]
-  const [f0, x0] = WINDOW_PATH[next - 1]
-  const [f1, x1] = WINDOW_PATH[next]
-  return x0 + ((x1 - x0) * (frame - f0)) / (f1 - f0)
-}
+/** Centre of the window, as a share of the picture's width. */
+export const WINDOW_X = 0.58

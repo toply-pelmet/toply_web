@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FRAME_COUNT, FRAME_SRC } from '../lib/sequence'
+import { asset } from '../lib/asset'
 
 export default function BeforeAfter() {
   const [pos, setPos] = useState(50)
@@ -7,10 +7,10 @@ export default function BeforeAfter() {
     <section id="before-after" className="before-after" aria-labelledby="before-after-title">
       <h2 id="before-after-title">Before &amp; After</h2>
       <div className="compare">
-        <img src={FRAME_SRC(FRAME_COUNT - 1, 'option-2')} alt="The same window with a TOPLY pelmet" loading="lazy" />
+        <img src={asset('renders/ba-after.webp')} alt="The same room, warm and sunlit, with a curved walnut TOPLY pelmet" loading="lazy" />
         <img
-          src={FRAME_SRC(0, 'option-2')}
-          alt="A window with a bare curtain rod"
+          src={asset('renders/ba-before.webp')}
+          alt="A grey, flat room with a bare curtain rod"
           loading="lazy"
           style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}
         />

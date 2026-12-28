@@ -18,7 +18,7 @@ const page =
   ) : path === '/measure-realtime' ? (
     <MeasureRealtime />
   ) : (
-    <Landing option={path === '/' ? undefined : path.slice(1)} />
+    <Landing />
   )
 
 createRoot(document.getElementById('root')!).render(<StrictMode>{page}</StrictMode>)

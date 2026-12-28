@@ -3,102 +3,131 @@ import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useGSAP } from '@gsap/react'
 import { loadImage } from '../lib/media'
-import { CHAPTERS, FRAME_COUNT, FRAME_SRC, SEATED_FRAME, windowCentre } from '../lib/sequence'
+import { CHAPTERS, FITTING, LIGHTING, PLATES, PELMET_STRIP, SEATED, STRIP, STRIP_COUNT, stripSrc, WINDOW_X } from '../lib/sequence'
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
 
-// Coarse passes first, so an early scroll already has frames to show.
-const LOAD_ORDER = [...new Set([16, 8, 4, 2, 1].flatMap((step) => {
-  const pass = []
-  for (let i = 0; i < FRAME_COUNT; i += step) pass.push(i)
-  return pass
-}))]
-
-function nearestLoaded(frames: (HTMLImageElement | undefined)[], index: number) {
-  for (let d = 0; d < FRAME_COUNT; d++) {
-    const img = frames[index - d] ?? frames[index + d]
-    if (img) return img
-  }
+type Reel = {
+  plates: Partial<Record<keyof typeof PLATES, HTMLImageElement>>
+  strips: (HTMLImageElement | undefined)[]
 }
 
 // Same query as the stacked film layout in landing.css.
 const STACKED = '(max-width: 860px), (max-aspect-ratio: 6/5)'
 
-/** Cover the canvas. Where the sides are cropped, hold the window at `anchor` (a share of the width). */
-function drawFrame(ctx: CanvasRenderingContext2D, img: HTMLImageElement, index: number, w: number, h: number, anchor: number) {
-  const sourceWidth = img.width - 8 // the film has a dark line down its right edge
-  const scale = Math.max(w / sourceWidth, h / img.height)
-  const dw = sourceWidth * scale
-  const dh = img.height * scale
-  const x = Math.min(0, Math.max(w - dw, w * anchor - dw * windowCentre(index)))
-  ctx.drawImage(img, 0, 0, sourceWidth, img.height, x, (h - dh) * 0.15, dw, dh)
+const clamp = (n: number) => Math.min(1, Math.max(0, n))
+const share = (t: number, from: number, to: number) => clamp((t - from) / (to - from))
+const smooth = (n: number) => n * n * (3 - 2 * n)
+
+/** Which strip shows at time `t`. Fractions fall between two strips. */
+function stripAt(t: number) {
+  const next = FITTING.findIndex(([time]) => time >= t)
+  if (next === 0) return -1
+  if (next < 0) return STRIP_COUNT - 1
+  const [t0, s0] = FITTING[next - 1]
+  const [t1, s1] = FITTING[next]
+  return s0 + (s1 - s0) * share(t, t0, t1)
 }
 
-export default function Film({ option, onSeated }: { option: string; onSeated: (seated: boolean) => void }) {
+function drawFilm(ctx: CanvasRenderingContext2D, { plates, strips }: Reel, t: number, stacked: boolean) {
+  const { width: w, height: h } = ctx.canvas
+  const base = plates.bare
+  if (!base) return
+
+  // Cover the canvas, keep the window in view, and lean in while the pelmet is fitted.
+  const lean = stacked ? 0 : 0.16 * smooth(share(t, 0.04, 0.3)) * (1 - smooth(share(t, 0.76, 0.98)))
+  const scale = Math.max(w / base.width, h / base.height) * (1 + lean)
+  const dw = base.width * scale
+  const dh = base.height * scale
+  const anchor = stacked ? 0.5 : 0.62
+  const x = Math.min(0, Math.max(w - dw, w * anchor - dw * WINDOW_X))
+  const y = Math.min(0, Math.max(h - dh, (h - dh) * 0.2))
+
+  const plate = (img: HTMLImageElement | undefined, alpha: number) => {
+    if (!img || alpha <= 0) return
+    ctx.globalAlpha = alpha
+    ctx.drawImage(img, x, y, dw, dh)
+  }
+  const strip = (index: number, alpha: number) => {
+    const img = strips[index]
+    if (!img || alpha <= 0) return
+    ctx.globalAlpha = alpha
+    ctx.drawImage(img, x + STRIP.x * dw, y + STRIP.y * dh, STRIP.w * dw, STRIP.h * dh)
+  }
+
+  plate(base, 1)
+  if (t >= SEATED && plates.fitted) {
+    plate(plates.fitted, 1)
+  } else {
+    // Blending two strips of the moving pelmet shows its edges twice, so it steps from one to the next.
+    const drift = stripAt(t)
+    const at = drift > PELMET_STRIP ? Math.round(drift) : drift
+    const under = Math.floor(at)
+    strip(under, 1)
+    strip(under + 1, at - under)
+  }
+  for (const step of LIGHTING) plate(plates[step.plate], smooth(share(t, step.from, step.to)))
+  ctx.globalAlpha = 1
+}
+
+export default function Film({ onSeated }: { onSeated: (seated: boolean) => void }) {
   const sectionRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const redrawRef = useRef<() => void>(() => {})
-  const framesRef = useRef<(HTMLImageElement | undefined)[]>([])
+  const reelRef = useRef<Reel>({ plates: {}, strips: [] })
   const [chapter, setChapter] = useState(0)
 
   useEffect(() => {
     let cancelled = false
-    const frames: (HTMLImageElement | undefined)[] = new Array(FRAME_COUNT)
-    framesRef.current = frames
-    const queue = [...LOAD_ORDER]
-    const worker = async () => {
-      while (queue.length && !cancelled) {
-        const i = queue.shift()!
-        try {
-          frames[i] = await loadImage(FRAME_SRC(i, option))
-          if (!cancelled) redrawRef.current()
-        } catch (err) {
-          console.error(err) // a neighbouring frame is drawn instead
-        }
+    const reel: Reel = { plates: {}, strips: [] }
+    reelRef.current = reel
+    const load = async (src: string, keep: (img: HTMLImageElement) => void) => {
+      try {
+        keep(await loadImage(src))
+        if (!cancelled) redrawRef.current()
+      } catch (err) {
+        console.error(err) // the film carries on with the pictures it has
       }
     }
-    for (let i = 0; i < 6; i++) void worker()
+    const start = async () => {
+      await load(PLATES.bare, (img) => (reel.plates.bare = img))
+      for (const name of Object.keys(PLATES) as (keyof typeof PLATES)[]) {
+        if (!cancelled && name !== 'bare') void load(PLATES[name], (img) => (reel.plates[name] = img))
+      }
+      for (let i = 0; i < STRIP_COUNT && !cancelled; i++) void load(stripSrc(i), (img) => (reel.strips[i] = img))
+    }
+    void start()
     return () => {
       cancelled = true
     }
-  }, [option])
+  }, [])
 
   useGSAP(
     () => {
       const canvas = canvasRef.current!
       const ctx = canvas.getContext('2d', { alpha: false })!
       const stacked = window.matchMedia(STACKED)
-      const state = { frame: 0 }
-      let drawn: HTMLImageElement | undefined
+      const film = { t: 0 }
+      const draw = () => drawFilm(ctx, reelRef.current, film.t, stacked.matches)
+      redrawRef.current = draw
 
-      const draw = (force = false) => {
-        const index = Math.round(state.frame)
-        const img = nearestLoaded(framesRef.current, index)
-        if (!img || (img === drawn && !force)) return
-        drawn = img
-        drawFrame(ctx, img, index, canvas.width, canvas.height, stacked.matches ? 0.5 : 0.66)
-      }
-      redrawRef.current = () => draw()
-
-      const resize = () => {
+      const observer = new ResizeObserver(() => {
         const dpr = Math.min(window.devicePixelRatio || 1, 2)
         canvas.width = Math.round(canvas.clientWidth * dpr)
         canvas.height = Math.round(canvas.clientHeight * dpr)
-        draw(true)
-      }
-      const observer = new ResizeObserver(resize)
+        draw()
+      })
       observer.observe(canvas)
 
       const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      gsap.to(state, {
-        frame: FRAME_COUNT - 1,
+      gsap.to(film, {
+        t: 1,
         ease: 'none',
         scrollTrigger: { trigger: sectionRef.current, start: 'top top', end: 'bottom bottom', scrub: still ? true : 0.6 },
         onUpdate: () => {
           draw()
-          const frame = state.frame + 1
-          setChapter(CHAPTERS.findLastIndex((c) => c.frame <= frame))
-          onSeated(frame >= SEATED_FRAME)
+          setChapter(CHAPTERS.findLastIndex((c) => c.from <= film.t))
+          onSeated(film.t >= SEATED)
         },
       })
       return () => observer.disconnect()
@@ -107,14 +136,14 @@ export default function Film({ option, onSeated }: { option: string; onSeated: (
   )
 
   return (
-    <section ref={sectionRef} className="film" aria-label="How TOPLY finishes a window">
+    <section ref={sectionRef} className="film" aria-label="How TOPLY changes a room">
       <div className="film-pin">
         <canvas ref={canvasRef} className="film-canvas" />
         <div className="film-captions">
           {CHAPTERS.map((c, i) => {
             const Title = i === 0 ? 'h1' : 'h2'
             return (
-              <div key={c.frame} className={`caption${i === chapter ? ' is-on' : ''}${i < chapter ? ' is-past' : ''}`}>
+              <div key={c.from} className={`caption${i === chapter ? ' is-on' : ''}${i < chapter ? ' is-past' : ''}`}>
                 <Title>{c.title}</Title>
                 {c.body && <p>{c.body}</p>}
                 {i === 0 && (

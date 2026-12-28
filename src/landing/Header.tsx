@@ -7,7 +7,7 @@ import { finishSurface, type Finish } from '../lib/catalog'
  */
 export default function Header({ hung, finish }: { hung: boolean; finish: Finish }) {
   return (
-    <header className={`bar${hung ? ' is-hung' : ''}`} data-tone={hung ? finish.tone : 'dark'}>
+    <header className={`bar${hung ? ' is-hung' : ''}`} data-tone={hung ? finish.tone : 'light'}>
       <div className="bar-pelmet" aria-hidden="true">
         <div className="bar-face" style={{ background: finishSurface(finish) }} />
       </div>

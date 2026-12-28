@@ -10,9 +10,8 @@ import LiveLook from '../landing/LiveLook'
 import Questions from '../landing/Questions'
 import { asset } from '../lib/asset'
 import { DESIGNS, FINISHES, type Design, type Finish } from '../lib/catalog'
-import { DEFAULT_OPTION } from '../lib/sequence'
 
-export default function Landing({ option = DEFAULT_OPTION }: { option?: string }) {
+export default function Landing() {
   const [seated, setSeated] = useState(false)
   const [design, setDesign] = useState<Design>(DESIGNS[0])
   const [finish, setFinish] = useState<Finish>(FINISHES[0])
@@ -21,7 +20,7 @@ export default function Landing({ option = DEFAULT_OPTION }: { option?: string }
     <div id="top" className="landing">
       <Header hung={seated} finish={finish} />
       <main>
-        <Film option={option} onSeated={setSeated} />
+        <Film onSeated={setSeated} />
         <section className="detail" aria-labelledby="detail-title">
           <img src={asset('renders/detail-aurora-walnut.webp')} alt="The curved end of a walnut TOPLY pelmet above a linen curtain" />
           <div>

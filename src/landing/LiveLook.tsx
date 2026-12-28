@@ -1,10 +1,10 @@
 import { useState, type CSSProperties } from 'react'
-import { FRAME_COUNT, FRAME_SRC } from '../lib/sequence'
+import { PLATES } from '../lib/sequence'
 
 const TABLET = 48 // width, as a percentage of the room picture
 
 export default function LiveLook() {
-  const [x, setX] = useState(32)
+  const [x, setX] = useState(34)
   return (
     <section id="live-look" className="live-look" aria-labelledby="live-look-title">
       <div className="live-copy">
@@ -14,9 +14,9 @@ export default function LiveLook() {
       </div>
       <div className="live-view">
         <div className="live-room" style={{ '--x': `${x}cqw` } as CSSProperties}>
-          <img src={FRAME_SRC(0)} alt="A room with a bare curtain rod" loading="lazy" />
+          <img src={PLATES.bare} alt="A room with a bare curtain rod" loading="lazy" />
           <div className="tablet">
-            <img src={FRAME_SRC(FRAME_COUNT - 1)} alt="The same window on a tablet, with a TOPLY pelmet in place" loading="lazy" />
+            <img src={PLATES.sun} alt="The same window on a tablet, with a TOPLY pelmet in place" loading="lazy" />
           </div>
           <input
             type="range"

@@ -31,7 +31,7 @@ export default function Finishes({ design, finish, onDesign, onFinish }: Props) 
         <span className="sr-only" role="img" aria-label={`Close view of ${label}`} />
       </div>
       <div className="finish-body">
-        <div>
+        <div className="finish-title">
           <h2 id="finishes-title">Materials &amp; Colours</h2>
           <p>Find a finish that suits your home.</p>
         </div>
@@ -51,7 +51,12 @@ export default function Finishes({ design, finish, onDesign, onFinish }: Props) 
             {DESIGNS.map((d) => (
               <label key={d.id}>
                 <input type="radio" name="design" className="sr-only" checked={d === design} onChange={() => onDesign(d)} />
-                <span>{d.name}</span>
+                <span>
+                  <svg viewBox="0 0 64 20" aria-hidden="true">
+                    <path d={d.shape} />
+                  </svg>
+                  {d.name}
+                </span>
               </label>
             ))}
           </fieldset>
