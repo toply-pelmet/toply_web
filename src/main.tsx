@@ -1,6 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/geist'
+import '@fontsource-variable/mona-sans/wght.css'
+import '@fontsource-variable/newsreader/opsz.css'
 import '@fontsource/instrument-serif/400.css'
 import '@fontsource/instrument-serif/400-italic.css'
 import './index.css'
@@ -16,7 +18,7 @@ const page =
   ) : path === '/measure-realtime' ? (
     <MeasureRealtime />
   ) : (
-    <Landing option={path === '/' ? undefined : path.slice(1)} />
+    <Landing />
   )
 
 createRoot(document.getElementById('root')!).render(<StrictMode>{page}</StrictMode>)
