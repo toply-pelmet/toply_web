@@ -37,7 +37,7 @@ const PLATES = {
   sun: '/film/sun.webp',
 }
 type Plate = keyof typeof PLATES
-type Film = { plates: Partial<Record<Plate, HTMLImageElement>>; strips: HTMLImageElement[] }
+type Film = { plates: Partial<Record<Plate, HTMLImageElement>>; strips: HTMLImageElement[]; logo?: HTMLImageElement }
 
 const STRIP_COUNT = 40
 const STRIP_SRC = (i: number) => `/film/strip-${String(i + 1).padStart(2, '0')}.webp`
@@ -50,6 +50,17 @@ const LIGHTS = [
   { plate: 'sun', from: 0.88, to: 0.97 },
 ] as const
 const SEATED_AT = 0.76
+// The logo rendered into the fitted plates is about 32px wide and blurs when scaled up, so a sharp one
+// is drawn over it. Fractions of a plate: the patch to hide, and where the sharp logo goes.
+const OLD_LOGO = { x: 1446 / 1920, y: 201 / 1080, w: 42 / 1920, h: 36 / 1080 }
+const NEW_LOGO = { x: 1467 / 1920, y: 218 / 1080, w: 46 / 1920 }
+// While the pelmet settles, the baked logo travels: [dx, dy] from its seated spot, in render pixels,
+// for strip frames 25-40. Earlier frames do not show it.
+const LOGO_FIRST_STRIP = 24
+const LOGO_TRAVEL = [
+  [80, -55], [75, -52], [68, -47], [61, -41], [52, -36], [45, -31], [39, -27], [31, -21],
+  [22, -17], [18, -12], [13, -9], [8, -5], [5, -4], [2, -1], [1, 0], [0, 0],
+]
 const CAPTIONS = [
   { from: 0, title: 'The detail you never knew was missing.', body: 'Modern pelmets for your home.' },
   { from: 0.14, title: 'A room, and a bare rod.' },
@@ -73,7 +84,7 @@ function stripAt(t: number) {
   return from + (to - from) * ramp(t, a, b)
 }
 
-function drawFilm(ctx: CanvasRenderingContext2D, { plates, strips }: Film, t: number, stacked: boolean) {
+function drawFilm(ctx: CanvasRenderingContext2D, { plates, strips, logo }: Film, t: number, stacked: boolean) {
   const { width, height } = ctx.canvas
   const bare = plates.bare
   if (!bare) return
@@ -96,17 +107,31 @@ function drawFilm(ctx: CanvasRenderingContext2D, { plates, strips }: Film, t: nu
     ctx.drawImage(img, x + STRIP_BOX.x * w, y + STRIP_BOX.y * h, STRIP_BOX.w * w, STRIP_BOX.h * h)
   }
 
+  let travel: number[] | undefined
   plate(bare, 1)
-  if (t >= SEATED_AT && plates.fitted) plate(plates.fitted, 1)
-  else {
+  if (t >= SEATED_AT && plates.fitted) {
+    plate(plates.fitted, 1)
+    travel = [0, 0]
+  } else {
     const at = stripAt(t)
     const frame = at > 20 ? Math.round(at) : at
     const base = Math.floor(frame)
     strip(base, 1)
     strip(base + 1, frame - base)
+    if (strips[base]) travel = LOGO_TRAVEL[base - LOGO_FIRST_STRIP]
   }
   for (const l of LIGHTS) plate(plates[l.plate], ease(ramp(t, l.from, l.to)))
   ctx.globalAlpha = 1
+  if (travel && logo) {
+    const ox = x + (travel[0] / 1920) * w
+    const oy = y + (travel[1] / 1080) * h
+    // Cover the old logo with the bare pelmet face just left of it.
+    const [px, py, pw, ph] = [ox + OLD_LOGO.x * w, oy + OLD_LOGO.y * h, OLD_LOGO.w * w, OLD_LOGO.h * h]
+    ctx.drawImage(ctx.canvas, px - pw, py, pw, ph, px, py, pw, ph)
+    const lw = NEW_LOGO.w * w
+    const lh = (lw * logo.height) / logo.width
+    ctx.drawImage(logo, ox + NEW_LOGO.x * w - lw / 2, oy + NEW_LOGO.y * h - lh / 2, lw, lh)
+  }
 }
 
 function ScrollFilm({ onSeated }: { onSeated: (seated: boolean) => void }) {
@@ -132,6 +157,7 @@ function ScrollFilm({ onSeated }: { onSeated: (seated: boolean) => void }) {
       }
     }
     void (async () => {
+      void load('/logo-gold.png', (img) => (next.logo = img))
       await load(PLATES.bare, (img) => (next.plates.bare = img))
       if (cancelled) return
       for (const key of Object.keys(PLATES) as Plate[]) {
@@ -217,6 +243,7 @@ function Bar({ hung, finish }: { hung: boolean; finish: Finish }) {
       </div>
       <a href="#top" className="bar-logo">
         <img src="/logo-big.png" alt="TOPLY, back to top" width="2170" height="725" />
+        <sup className="tm" aria-hidden="true">™</sup>
       </a>
       <nav aria-label="Main">
         <a href="#collections">Collections</a>
@@ -524,8 +551,19 @@ export default function Landing() {
         <Invite design={design} finish={finish} />
       </main>
       <footer className="foot">
-        <img src="/logo-big.png" alt="TOPLY" width="2170" height="725" />
+        <span className="foot-logo">
+          <img src="/logo-big.png" alt="TOPLY" width="2170" height="725" />
+          <sup className="tm" aria-hidden="true">™</sup>
+        </span>
         <p>The final touch.</p>
+        <nav className="foot-social" aria-label="Social media">
+          <a href="https://www.facebook.com/profile.php?id=61584665626379" target="_blank" rel="noreferrer" aria-label="TOPLY on Facebook">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13.5 21v-7.6h2.6l.4-3h-3V8.5c0-.86.24-1.45 1.48-1.45h1.58V4.36a21 21 0 0 0-2.3-.12c-2.28 0-3.84 1.39-3.84 3.95v2.2H7.840v3h2.58V21z" /></svg>
+          </a>
+          <a href="https://www.instagram.com/toplystyle/" target="_blank" rel="noreferrer" aria-label="TOPLY on Instagram">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.2" cy="6.8" r="1.1" fill="currentColor" stroke="none" /></svg>
+          </a>
+        </nav>
         <p>© 2026 A brand by Form &amp; Finish Private Limited. Product images are illustrative.</p>
       </footer>
     </div>

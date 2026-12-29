@@ -224,3 +224,9 @@ to{opacity:1}
 html:has(.landing){scroll-behavior:auto}
 .landing *,.landing :after{transition-duration:.01ms!important;transition-delay:0s!important;animation-duration:.01ms!important}
 }
+.bar-logo,.foot-logo{display:flex;align-items:flex-start}
+.tm{font-size:.625rem;line-height:1;margin-left:-.55rem;margin-top:1rem}
+.foot-social{display:flex;gap:.5rem}
+.foot-social a{display:grid;place-items:center;width:2.75rem;height:2.75rem;border:1px solid #cfcabd55;border-radius:50%}
+.foot-social a:hover{border-color:currentColor;color:#fff}
+.foot-social svg{width:1.25rem;height:1.25rem}
