@@ -1,698 +1,414 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useGSAP } from '@gsap/react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import { useGSAP } from '@gsap/react'
-import Lenis from 'lenis'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { loadImage } from '../lib/media'
-import { CHAPTERS, DEFAULT_OPTION, FRAME_COUNT, FRAME_SRC } from '../lib/sequence'
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
 
-const isMobile = () => window.matchMedia('(max-width: 860px)').matches
-
-async function loadFrames(option: string, onProgress: (progress: number) => void) {
-  const frames = new Array<HTMLImageElement>(FRAME_COUNT)
-  const queue = Array.from({ length: FRAME_COUNT }, (_, i) => i)
-  let loaded = 0
-  const workers = Array.from({ length: isMobile() ? 4 : 8 }, async () => {
-    while (queue.length) {
-      const i = queue.shift()!
-      frames[i] = await loadImage(FRAME_SRC(i, option))
-      onProgress(++loaded / FRAME_COUNT)
-    }
-  })
-  await Promise.all(workers)
-  return frames
-}
-
-function drawCover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: number, h: number) {
-  const ratio = img.width / img.height
-  let dw = w
-  let dh = w / ratio
-  if (ratio > w / h) {
-    dh = h
-    dw = h * ratio
-  }
-  ctx.clearRect(0, 0, w, h)
-  ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh)
-}
-
-export default function Landing({ option = DEFAULT_OPTION }: { option?: string }) {
-  const rootRef = useRef<HTMLDivElement>(null)
-  const sectionRef = useRef<HTMLElement>(null)
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const progressRef = useRef<HTMLSpanElement>(null)
-  const framesRef = useRef<HTMLImageElement[]>([])
-  const chaptersRef = useRef<(HTMLElement | null)[]>([])
-  const [progress, setProgress] = useState(0)
-  const [ready, setReady] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    setReady(false)
-    setProgress(0)
-    framesRef.current = []
-    loadFrames(option, (p) => !cancelled && setProgress(p))
-      .then((frames) => {
-        if (cancelled) return
-        framesRef.current = frames
-        setReady(true)
-      })
-      .catch(console.error)
-    return () => {
-      cancelled = true
-    }
-  }, [option])
-
-  useEffect(() => {
-    if (!ready || !window.location.hash) return
-    const target = document.querySelector(window.location.hash)
-    if (target instanceof HTMLElement) {
-      target.scrollIntoView()
-      requestAnimationFrame(() => ScrollTrigger.refresh())
-    }
-  }, [ready])
-
-  useGSAP(
-    () => {
-      const canvas = canvasRef.current
-      const section = sectionRef.current
-      if (!ready || !canvas || !section) return
-
-      const ctx = canvas.getContext('2d', { alpha: false })!
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      let current = -1
-
-      const resize = () => {
-        const { clientWidth: w, clientHeight: h } = canvas
-        canvas.width = Math.round(w * dpr)
-        canvas.height = Math.round(h * dpr)
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-        const img = framesRef.current[Math.max(current, 0)]
-        if (img) drawCover(ctx, img, w, h)
-      }
-      const render = (i: number) => {
-        const img = framesRef.current[i]
-        if (!img || i === current) return
-        current = i
-        drawCover(ctx, img, canvas.clientWidth, canvas.clientHeight)
-        if (progressRef.current) {
-          progressRef.current.style.transform = `scaleY(${i / (FRAME_COUNT - 1)})`
-        }
-      }
-      resize()
-      render(0)
-
-      const mobile = isMobile()
-      let lenis: Lenis | undefined
-      let tick: ((time: number) => void) | undefined
-      if (window.matchMedia('(pointer: fine)').matches && !mobile) {
-        const smooth = new Lenis({ lerp: 0.07, smoothWheel: true, anchors: true })
-        smooth.on('scroll', ScrollTrigger.update)
-        tick = (time) => smooth.raf(time * 1000)
-        gsap.ticker.add(tick)
-        gsap.ticker.lagSmoothing(0)
-        lenis = smooth
-      }
-
-      // Frame scrub + chapter captions, all driven by one scrubbed timeline.
-      const chapters = chaptersRef.current.filter((el): el is HTMLElement => !!el)
-      gsap.set(chapters, { autoAlpha: 0, y: mobile ? 24 : 52, filter: 'blur(8px)' })
-      if ((CHAPTERS[0]?.frame ?? 1) <= 1 && chapters[0]) {
-        gsap.set(chapters[0], { autoAlpha: 1, y: 0, filter: 'blur(0px)' })
-      }
-
-      const state = { frame: 0 }
-      const tl = gsap.timeline({
-        defaults: { ease: 'power2.inOut' },
-        scrollTrigger: { trigger: section, start: 'top top', end: 'bottom bottom', scrub: 0.85 },
-      })
-      tl.to(state, { frame: FRAME_COUNT - 1, duration: 1, ease: 'none', onUpdate: () => render(Math.round(state.frame)) }, 0)
-
-      CHAPTERS.forEach((chapter, i) => {
-        const el = chapters[i]
-        if (!el) return
-        const at = (Math.max(chapter.frame, 1) - 1) / (FRAME_COUNT - 1)
-        const rise = mobile ? 22 : 44
-        if (i === 0) {
-          if (chapter.frame > 1) {
-            tl.fromTo(el, { autoAlpha: 0, y: rise, filter: 'blur(8px)' }, { autoAlpha: 1, y: 0, filter: 'blur(0px)', duration: 0.12 }, at)
-          }
-          return
-        }
-        const prev = chapters[i - 1]
-        if (prev) {
-          tl.to(prev, { autoAlpha: 0, y: mobile ? -18 : -36, filter: 'blur(10px)', duration: 0.14 }, Math.max(at - 0.03, 0))
-        }
-        tl.fromTo(el, { autoAlpha: 0, y: rise, filter: 'blur(10px)' }, { autoAlpha: 1, y: 0, filter: 'blur(0px)', duration: 0.16 }, at)
-      })
-
-      const root = rootRef.current
-      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      if (root && !reducedMotion) {
-        const about = root.querySelector<HTMLElement>('#about')
-        const compare = root.querySelector<HTMLElement>('#compare')
-        const styles = root.querySelector<HTMLElement>('#styles')
-        const faq = root.querySelector<HTMLElement>('#faq')
-        const contact = root.querySelector<HTMLElement>('#contact')
-        const footer = root.querySelector<HTMLElement>('.site-footer')
-        const veil = root.querySelector('.sequence-veil')
-        const copy = root.querySelector('.copy-column')
-        const rise = mobile ? 24 : 44
-        const blur = mobile ? 'blur(0px)' : 'blur(12px)'
-        const duration = mobile ? 0.75 : 1.15
-
-        const inView = (el: Element, ratio = 0.88) => el.getBoundingClientRect().top < window.innerHeight * ratio
-
-        const drawRule = (sectionEl: HTMLElement) => {
-          const rule = sectionEl.querySelector('.section-rule')
-          if (!rule) return
-          if (inView(sectionEl)) return void gsap.set(rule, { scaleX: 1 })
-          gsap.fromTo(rule, { scaleX: 0 }, {
-            scaleX: 1,
-            duration: mobile ? 0.8 : 1.2,
-            ease: 'power2.inOut',
-            scrollTrigger: { trigger: sectionEl, start: 'top 86%', once: true },
-          })
-        }
-
-        type RevealOptions = { y?: number; start?: string; duration?: number; stagger?: number }
-        const reveal = (sectionEl: HTMLElement, targets: NodeListOf<Element>, opts: RevealOptions = {}) => {
-          const els = Array.from(targets)
-          if (!els.length) return
-          if (inView(sectionEl)) return void gsap.set(els, { autoAlpha: 1, y: 0, filter: 'none' })
-          gsap.set(els, { autoAlpha: 0, y: opts.y ?? rise, filter: blur })
-          ScrollTrigger.create({
-            trigger: sectionEl,
-            start: opts.start ?? 'top 78%',
-            once: true,
-            onEnter: () =>
-              gsap.to(els, {
-                autoAlpha: 1,
-                y: 0,
-                filter: 'blur(0px)',
-                duration: opts.duration ?? duration,
-                stagger: opts.stagger ?? 0.12,
-                ease: 'power3.out',
-                overwrite: 'auto',
-                onComplete: () => void gsap.set(els, { clearProps: 'filter' }),
-              }),
-          })
-        }
-
-        if (about) {
-          gsap.fromTo(canvas, { scale: 1 }, {
-            scale: mobile ? 1.04 : 1.08,
-            ease: 'none',
-            scrollTrigger: { trigger: about, start: 'top bottom', end: 'top top', scrub: 0.7 },
-          })
-          if (veil) {
-            gsap.to(veil, { opacity: 1, ease: 'none', scrollTrigger: { trigger: about, start: 'top bottom', end: 'top 42%', scrub: 0.45 } })
-          }
-          if (copy) {
-            gsap.to(copy, { autoAlpha: 0, y: mobile ? -12 : -28, ease: 'none', scrollTrigger: { trigger: about, start: 'top 92%', end: 'top 58%', scrub: true } })
-          }
-          drawRule(about)
-          reveal(about, about.querySelectorAll('.outro-logo, h2, p'))
-        }
-
-        if (compare) {
-          const copyEls = compare.querySelectorAll('.compare-copy > *')
-          const slider = compare.querySelector('.compare')
-          drawRule(compare)
-          if (inView(compare)) {
-            gsap.set(copyEls, { autoAlpha: 1, y: 0, filter: 'none' })
-            if (slider) gsap.set(slider, { clipPath: 'inset(0% 0% 0% 0%)', scale: 1 })
-          } else {
-            gsap.set(copyEls, { autoAlpha: 0, y: rise, filter: blur })
-            if (slider) gsap.set(slider, { clipPath: mobile ? 'inset(18% 0% 18% 0%)' : 'inset(0 46% 0 46%)', scale: 1.06 })
-            ScrollTrigger.create({
-              trigger: compare,
-              start: 'top 76%',
-              once: true,
-              onEnter: () => {
-                const intro = gsap.timeline({ defaults: { ease: 'power3.out' } })
-                intro.to(copyEls, {
-                  autoAlpha: 1,
-                  y: 0,
-                  filter: 'blur(0px)',
-                  duration,
-                  stagger: 0.1,
-                  onComplete: () => void gsap.set(copyEls, { clearProps: 'filter' }),
-                })
-                if (slider) {
-                  intro.to(slider, { clipPath: 'inset(0% 0% 0% 0%)', scale: 1, duration: mobile ? 0.9 : 1.35, ease: 'power3.inOut' }, '-=0.45')
-                }
-              },
-            })
-          }
-        }
-
-        if (styles) {
-          drawRule(styles)
-          reveal(styles, styles.querySelectorAll('.styles-panel > *, .styles-hero, .styles-thumbs'), { stagger: 0.08 })
-        }
-
-        if (faq) {
-          const items = faq.querySelectorAll('.faq-item')
-          drawRule(faq)
-          reveal(faq, faq.querySelectorAll('.faq-copy > *'), { stagger: 0.1 })
-          if (items.length) {
-            if (inView(faq, 0.72)) {
-              gsap.set(items, { autoAlpha: 1, y: 0, filter: 'none' })
-            } else {
-              gsap.set(items, { autoAlpha: 0, y: mobile ? 18 : 28, filter: blur })
-              ScrollTrigger.batch(items, {
-                start: 'top 90%',
-                once: true,
-                interval: 0.12,
-                batchMax: 4,
-                onEnter: (batch) =>
-                  gsap.to(batch, {
-                    autoAlpha: 1,
-                    y: 0,
-                    filter: 'blur(0px)',
-                    duration: mobile ? 0.55 : 0.8,
-                    stagger: mobile ? 0.05 : 0.08,
-                    ease: 'power3.out',
-                    overwrite: 'auto',
-                    onComplete: () => void gsap.set(batch, { clearProps: 'filter' }),
-                  }),
-              })
-            }
-          }
-        }
-
-        if (contact) {
-          drawRule(contact)
-          reveal(contact, contact.querySelectorAll('.outro-logo, h3, button'))
-        }
-
-        if (footer) {
-          drawRule(footer)
-          reveal(footer, footer.querySelectorAll('.footer-row, .footer-copy'), { y: 20, stagger: 0.08, start: 'top 96%', duration: 0.8 })
-        }
-      }
-
-      window.addEventListener('resize', resize)
-      window.visualViewport?.addEventListener('resize', resize)
-      return () => {
-        window.removeEventListener('resize', resize)
-        window.visualViewport?.removeEventListener('resize', resize)
-        if (tick) gsap.ticker.remove(tick)
-        lenis?.destroy()
-        ScrollTrigger.getAll().forEach((trigger) => trigger.kill())
-      }
-    },
-    { dependencies: [ready], scope: rootRef },
-  )
-
-  return (
-    <div ref={rootRef} id="top" className="landing">
-      {!ready && (
-        <div className="loader" aria-live="polite">
-          <img src="/logo-big.png" alt="TOPLY" className="loader-logo" />
-          <div className="loader-track">
-            <span className="loader-fill" style={{ transform: `scaleX(${progress})` }} />
-          </div>
-          <p className="loader-meta">Loading {Math.round(progress * 100)}%</p>
-        </div>
-      )}
-
-      <section ref={sectionRef} className="sequence-section" style={{ height: `calc(100dvh + ${4 * FRAME_COUNT}dvh)` }}>
-        <div className="sequence-pin">
-          <canvas ref={canvasRef} className="sequence-canvas" />
-          <div className="sequence-veil" aria-hidden="true" />
-          <header className="topbar">
-            <img src="/logo-big.png" alt="TOPLY" className="logo" />
-            <a href="/measure" className="chapter-cta topbar-cta">
-              Book a Measurement
-            </a>
-          </header>
-          <div className="progress-rail" aria-hidden="true">
-            <span ref={progressRef} className="progress-fill" />
-          </div>
-          <div className="copy-column">
-            {CHAPTERS.map((chapter, i) => (
-              <article
-                key={chapter.title}
-                className="chapter"
-                ref={(el) => {
-                  chaptersRef.current[i] = el
-                }}
-              >
-                <h1 className="chapter-title">{chapter.title}</h1>
-                <p className="chapter-body">{chapter.body}</p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section id="about" className="outro">
-        <span className="section-rule" aria-hidden="true" />
-        <div className="outro-inner">
-          <img src="/logo-big.png" alt="TOPLY" className="outro-logo" />
-          <br />
-          <h2>Installed in About 15 Minutes.</h2>
-          <p>No Dust. No Mess.</p>
-        </div>
-      </section>
-
-      <section id="compare" className="compare-section">
-        <span className="section-rule" aria-hidden="true" />
-        <div className="compare-copy">
-          <p className="chapter-kicker">Before / After</p>
-          <h2>See the difference.</h2>
-        </div>
-        <Compare beforeSrc={FRAME_SRC(0, option)} afterSrc={FRAME_SRC(FRAME_COUNT - 1, option)} />
-      </section>
-
-      <PelmetStyles />
-
-      <section id="contact" className="outro">
-        <span className="section-rule" aria-hidden="true" />
-        <div className="outro-inner">
-          <img src="/logo-big.png" alt="TOPLY" className="outro-logo" />
-          <br />
-          <h3>A new perspective on the modern window. </h3>
-          <br />
-          <button type="button" className="chapter-cta-dark" onClick={() => window.location.assign('/measure')}>
-            Book a Measurement
-          </button>
-        </div>
-      </section>
-
-      <Faq />
-      <Footer />
-    </div>
-  )
-}
-
-function Compare({ beforeSrc, afterSrc }: { beforeSrc: string; afterSrc: string }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState(50)
-
-  const moveTo = (clientX: number) => {
-    const rect = ref.current?.getBoundingClientRect()
-    if (rect?.width) setPos(Math.min(100, Math.max(0, ((clientX - rect.left) / rect.width) * 100)))
-  }
-
-  return (
-    <div
-      ref={ref}
-      className="compare"
-      onPointerDown={(e) => {
-        if (e.pointerType === 'mouse' && e.button !== 0) return
-        e.currentTarget.setPointerCapture(e.pointerId)
-        moveTo(e.clientX)
-      }}
-      onPointerMove={(e) => {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) moveTo(e.clientX)
-      }}
-    >
-      <img className="compare-img" src={afterSrc} alt="Window after TOPLY" draggable={false} />
-      <img
-        className="compare-img compare-before"
-        src={beforeSrc}
-        alt="Window before TOPLY"
-        draggable={false}
-        style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}
-      />
-      <div className="compare-bar" style={{ left: `${pos}%` }}>
-        <span className="compare-knob" aria-hidden="true" />
-      </div>
-      <span className="compare-label compare-label-before">Before</span>
-      <span className="compare-label compare-label-after">After</span>
-      <input
-        type="range"
-        className="compare-range"
-        min="0"
-        max="100"
-        value={pos}
-        aria-label="Compare before and after"
-        onChange={(e) => setPos(Number(e.target.value))}
-      />
-    </div>
-  )
-}
-
-const STYLES = [
-  { id: 'linear-edge', name: 'Classic', kicker: 'Clean & timeless', src: '/pelmet-styles/linear-edge.webp' },
-  { id: 'curved-edge', name: 'Curved', kicker: 'Soft & elegant', src: '/pelmet-styles/curved-edge.webp' },
+const DESIGNS = [
+  { id: 'linear', name: 'Linear', line: 'Straight, square, quiet.', shape: 'M2 4h60v12H2z' },
+  { id: 'aurora', name: 'Aurora', line: 'Soft, curving ends.', shape: 'M8 4h48a6 6 0 0 1 0 12H8A6 6 0 0 1 8 4z' },
+  { id: 'float', name: 'Float', line: 'A lower edge that lifts in an arch.', shape: 'M2 2h60v16h-5Q32 1 7 18H2z' },
+  { id: 'shadow', name: 'Shadow', line: 'Three tiers, each casting its own shadow.', shape: 'M2 2h60v4.5H2zM5 7.75h54v4.5H5zM8 13.5h48V18H8z' },
 ]
 
 const FINISHES = [
-  { id: 'white', name: 'White', color: '#f3eee6' },
-  { id: 'natural-teak', name: 'Natural Teak', color: '#b08958' },
-  { id: 'matte-black', name: 'Matte Black', color: '#1a1a1a' },
+  { id: 'white', name: 'Matte White', color: '#e6e2d9', tone: 'dark', grain: false },
+  { id: 'teak', name: 'Teak', color: '#8d5c33', tone: 'light', grain: true },
+  { id: 'walnut', name: 'Walnut', color: '#452c1e', tone: 'light', grain: true },
+  { id: 'black', name: 'Matte Black', color: '#262624', tone: 'light', grain: false },
+  { id: 'oak', name: 'Light Oak', color: '#c4a071', tone: 'dark', grain: true },
 ]
 
-function PelmetStyles() {
-  const [styleId, setStyleId] = useState(STYLES[0].id)
-  const [finishId, setFinishId] = useState(FINISHES[0].id)
-  const active = STYLES.find((s) => s.id === styleId) ?? STYLES[0]
+type Design = (typeof DESIGNS)[number]
+type Finish = (typeof FINISHES)[number]
+
+const finishImage = (d: Design, f: Finish) => `/renders/finish-${d.id}-${f.id}.webp`
+const swatch = (f: Finish) => (f.grain ? `${f.color} url("/renders/grain-${f.id}.webp") center / cover` : f.color)
+
+/* ---------- scroll film ---------- */
+
+const PLATES = {
+  bare: '/film/bare.webp',
+  fitted: '/film/fitted.webp',
+  glow: '/film/glow.webp',
+  lamps: '/film/lamps.webp',
+  sun: '/film/sun.webp',
+}
+type Plate = keyof typeof PLATES
+type Film = { plates: Partial<Record<Plate, HTMLImageElement>>; strips: HTMLImageElement[] }
+
+const STRIP_COUNT = 40
+const STRIP_SRC = (i: number) => `/film/strip-${String(i + 1).padStart(2, '0')}.webp`
+const STRIP_BOX = { x: 0.26, y: 0.06, w: 0.64, h: 0.24 }
+// [scroll progress, strip frame]
+const STRIP_KEYS = [[0.13, -1], [0.31, 7], [0.35, 7], [0.52, 19], [0.55, 19], [0.76, 39]]
+const LIGHTS = [
+  { plate: 'glow', from: 0.78, to: 0.84 },
+  { plate: 'lamps', from: 0.84, to: 0.89 },
+  { plate: 'sun', from: 0.88, to: 0.97 },
+] as const
+const SEATED_AT = 0.76
+const CAPTIONS = [
+  { from: 0, title: 'The detail you never knew was missing.', body: 'Modern pelmets for your home.' },
+  { from: 0.14, title: 'A room, and a bare rod.' },
+  { from: 0.35, title: 'The brackets come away.' },
+  { from: 0.55, title: 'One piece settles over the rod.' },
+  { from: 0.8, title: 'Now it feels like home.' },
+]
+const FOCUS_X = 0.58
+const STACKED = '(max-width: 860px), (max-aspect-ratio: 6/5)'
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
+const ramp = (v: number, from: number, to: number) => clamp01((v - from) / (to - from))
+const ease = (v: number) => v * v * (3 - 2 * v)
+
+function stripAt(t: number) {
+  const k = STRIP_KEYS.findIndex(([at]) => at >= t)
+  if (k === 0) return -1
+  if (k < 0) return STRIP_COUNT - 1
+  const [a, from] = STRIP_KEYS[k - 1]
+  const [b, to] = STRIP_KEYS[k]
+  return from + (to - from) * ramp(t, a, b)
+}
+
+function drawFilm(ctx: CanvasRenderingContext2D, { plates, strips }: Film, t: number, stacked: boolean) {
+  const { width, height } = ctx.canvas
+  const bare = plates.bare
+  if (!bare) return
+  const zoom = stacked ? 0 : 0.16 * ease(ramp(t, 0.04, 0.3)) * (1 - ease(ramp(t, 0.76, 0.98)))
+  const scale = Math.max(width / bare.width, height / bare.height) * (1 + zoom)
+  const w = bare.width * scale
+  const h = bare.height * scale
+  const x = Math.min(0, Math.max(width - w, width * (stacked ? 0.5 : 0.62) - w * FOCUS_X))
+  const y = Math.min(0, Math.max(height - h, (height - h) * 0.2))
+
+  const plate = (img: HTMLImageElement | undefined, alpha: number) => {
+    if (!img || alpha <= 0) return
+    ctx.globalAlpha = alpha
+    ctx.drawImage(img, x, y, w, h)
+  }
+  const strip = (i: number, alpha: number) => {
+    const img = strips[i]
+    if (!img || alpha <= 0) return
+    ctx.globalAlpha = alpha
+    ctx.drawImage(img, x + STRIP_BOX.x * w, y + STRIP_BOX.y * h, STRIP_BOX.w * w, STRIP_BOX.h * h)
+  }
+
+  plate(bare, 1)
+  if (t >= SEATED_AT && plates.fitted) plate(plates.fitted, 1)
+  else {
+    const at = stripAt(t)
+    const frame = at > 20 ? Math.round(at) : at
+    const base = Math.floor(frame)
+    strip(base, 1)
+    strip(base + 1, frame - base)
+  }
+  for (const l of LIGHTS) plate(plates[l.plate], ease(ramp(t, l.from, l.to)))
+  ctx.globalAlpha = 1
+}
+
+function ScrollFilm({ onSeated }: { onSeated: (seated: boolean) => void }) {
+  const sectionRef = useRef<HTMLElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const redraw = useRef(() => {})
+  const film = useRef<Film>({ plates: {}, strips: [] })
+  const [caption, setCaption] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    const next: Film = { plates: {}, strips: [] }
+    film.current = next
+    const load = async (src: string, store: (img: HTMLImageElement) => void) => {
+      try {
+        const img = await loadImage(src)
+        // Decode up front so the first draw of a frame does not stall the scroll.
+        await img.decode().catch(() => {})
+        store(img)
+        if (!cancelled) redraw.current()
+      } catch (err) {
+        console.error(err)
+      }
+    }
+    void (async () => {
+      await load(PLATES.bare, (img) => (next.plates.bare = img))
+      if (cancelled) return
+      for (const key of Object.keys(PLATES) as Plate[]) {
+        if (key !== 'bare') void load(PLATES[key], (img) => (next.plates[key] = img))
+      }
+      for (let i = 0; i < STRIP_COUNT; i++) void load(STRIP_SRC(i), (img) => (next.strips[i] = img))
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useGSAP(
+    () => {
+      const canvas = canvasRef.current!
+      const ctx = canvas.getContext('2d', { alpha: false })!
+      const stacked = window.matchMedia(STACKED)
+      const state = { t: 0 }
+      const draw = () => drawFilm(ctx, film.current, state.t, stacked.matches)
+      redraw.current = draw
+
+      const observer = new ResizeObserver(() => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2)
+        canvas.width = Math.round(canvas.clientWidth * dpr)
+        canvas.height = Math.round(canvas.clientHeight * dpr)
+        draw()
+      })
+      observer.observe(canvas)
+
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      gsap.to(state, {
+        t: 1,
+        ease: 'none',
+        scrollTrigger: {
+          trigger: sectionRef.current,
+          start: 'top top',
+          end: 'bottom bottom',
+          scrub: reduced ? true : 0.6,
+        },
+        onUpdate: () => {
+          draw()
+          setCaption(CAPTIONS.findLastIndex((c) => c.from <= state.t))
+          onSeated(state.t >= SEATED_AT)
+        },
+      })
+      return () => observer.disconnect()
+    },
+    { scope: sectionRef },
+  )
 
   return (
-    <section id="styles" className="styles-section">
-      <span className="section-rule" aria-hidden="true" />
-      <div className="styles-layout">
-        <div className="styles-panel">
-          <h2>Choose Your Pelmet Style</h2>
-          <p className="styles-lede">Find the perfect look for your space. Same premium quality, different styles.</p>
-          <div className="style-list" role="radiogroup" aria-label="Pelmet style">
-            {STYLES.map((style) => {
-              const selected = style.id === styleId
-              return (
-                <button
-                  key={style.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  className={`style-card${selected ? ' is-active' : ''}`}
-                  onClick={() => setStyleId(style.id)}
-                >
-                  <img src={style.src} alt="" />
-                  <span>
-                    <strong>{style.name}</strong>
-                    <em>{style.kicker}</em>
-                  </span>
-                  <i className="style-radio" aria-hidden="true" />
-                </button>
-              )
-            })}
-          </div>
-          <p className="styles-finish-label">Select Finish</p>
-          <div className="finish-list" role="radiogroup" aria-label="Pelmet finish">
-            {FINISHES.map((finish) => {
-              const selected = finish.id === finishId
-              return (
-                <button
-                  key={finish.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  className={`finish-swatch${selected ? ' is-active' : ''}`}
-                  onClick={() => setFinishId(finish.id)}
-                >
-                  <span className="finish-dot" style={{ background: finish.color }} />
-                  {finish.name}
-                </button>
-              )
-            })}
-          </div>
-          <button
-            type="button"
-            className="chapter-cta-dark styles-cta"
-            onClick={() => window.location.assign(`/measure?style=${active.id}&finish=${finishId}`)}
-          >
-            View in Your Space
-            <span aria-hidden="true">→</span>
-          </button>
-        </div>
-        <div className="styles-stage">
-          <div className="styles-hero">
-            <img src={active.src} alt={`${active.name} pelmet`} />
-          </div>
-          <div className="styles-thumbs">
-            {STYLES.map((style) => (
-              <button
-                key={style.id}
-                type="button"
-                className={`styles-thumb${style.id === styleId ? ' is-active' : ''}`}
-                onClick={() => setStyleId(style.id)}
-              >
-                <img src={style.src} alt="" />
-                <span>{style.name}</span>
-              </button>
-            ))}
-          </div>
+    <section ref={sectionRef} className="film" aria-label="How TOPLY changes a room">
+      <div className="film-pin">
+        <canvas ref={canvasRef} className="film-canvas" />
+        <div className="film-captions">
+          {CAPTIONS.map((c, i) => {
+            const Heading = i === 0 ? 'h1' : 'h2'
+            return (
+              <div key={c.from} className={`caption${i === caption ? ' is-on' : ''}${i < caption ? ' is-past' : ''}`}>
+                <Heading>{c.title}</Heading>
+                {c.body && <p>{c.body}</p>}
+                {i === 0 && (
+                  <a className="btn" href="#collections">
+                    Explore TOPLY
+                  </a>
+                )}
+              </div>
+            )
+          })}
         </div>
       </div>
     </section>
   )
 }
 
-const BOOK = <a href="/measure">Book a Measurement</a>
+/* ---------- sections ---------- */
 
-const FAQS: { question: string; answer: ReactNode }[] = [
-  {
-    question: 'What is TOPLY?',
-    answer: (
-      <p>
-        TOPLY is a premium pelmet system designed to give your windows a clean, finished look. It conceals the curtain rod
-        and mounting hardware behind a beautifully designed front panel, creating a more refined and seamless window
-        experience.
-      </p>
-    ),
-  },
-  {
-    question: 'Why do I need a pelmet?',
-    answer: (
-      <p>
-        A curtain rod and visible brackets can sometimes make a beautiful room feel unfinished. TOPLY hides the hardware
-        and adds a clean architectural finish, helping your curtains become part of the room rather than just a fixture.
-      </p>
-    ),
-  },
-  {
-    question: 'How long does TOPLY take to install?',
-    answer: (
-      <p>
-        TOPLY is designed for a quick and convenient installation, with installation taking approximately 15 minutes,
-        depending on the window and installation conditions.
-      </p>
-    ),
-  },
-  {
-    question: 'Will installation create dust or mess?',
-    answer: (
-      <p>
-        TOPLY is designed with a clean, hassle-free installation experience in mind. Our goal is to get your window
-        looking beautiful without the disruption of a traditional installation.
-      </p>
-    ),
-  },
-  {
-    question: 'Can TOPLY be installed over my existing curtain rod?',
-    answer: (
-      <>
-        <p>
-          TOPLY is designed to work with a curtain rod and mounting setup. Whether your existing setup is compatible
-          depends on the window dimensions, rod, brackets, and installation requirements.
-        </p>
-        <p>{BOOK} so our team can assess your window and recommend the right setup.</p>
-      </>
-    ),
-  },
-  {
-    question: 'What finishes are available?',
-    answer: (
-      <>
-        <p>TOPLY is available in many curated finishes:</p>
-        <ul>
-          <li>White Linear Edge</li>
-          <li>Natural Teak Linear Edge</li>
-          <li>Matte Black Linear Edge</li>
-          <li>Wooden Linear Edge</li>
-          <li>White Curved Edge</li>
-          <li>Natural Teak Curved Edge</li>
-          <li>Matte Black Curved Edge</li>
-          <li>Wooden Curved Edge</li>
-        </ul>
-        <p>Choose the finish that complements your interiors and makes the window feel like part of the design.</p>
-      </>
-    ),
-  },
-  {
-    question: 'Can I choose a finish that matches my room?',
-    answer: (
-      <>
-        <p>
-          Absolutely. TOPLY is designed to complement different interior styles, from calm, minimal spaces to warm,
-          natural and contemporary interiors.
-        </p>
-        <p>Our White, Natural Teak, and Matte Black finishes give you the freedom to choose the look that feels right for your home.</p>
-      </>
-    ),
-  },
-  {
-    question: 'How do I clean and maintain TOPLY?',
-    answer: (
-      <>
-        <p>
-          TOPLY is designed for easy maintenance. Regular gentle dusting and cleaning with a suitable soft cloth should
-          help keep the surface looking neat.
-        </p>
-        <p>Avoid harsh chemicals or abrasive cleaning materials. Follow the care instructions provided with your product.</p>
-      </>
-    ),
-  },
-  {
-    question: 'How do I know which TOPLY size is right for my window?',
-    answer: (
-      <>
-        <p>
-          Every window is different. The right size depends on your window dimensions, curtain arrangement, rod
-          placement, and the desired finished look.
-        </p>
-        <p>{BOOK} and let our team help determine the appropriate TOPLY configuration for your window.</p>
-      </>
-    ),
-  },
-  {
-    question: 'How do I book a measurement?',
-    answer: (
-      <>
-        <p>Simply click {BOOK} on our website.</p>
-        <p>Our team will guide you through the next steps and help you find the right TOPLY solution for your window.</p>
-      </>
-    ),
-  },
-  {
-    question: 'Is TOPLY suitable for every type of window?',
-    answer: (
-      <>
-        <p>
-          TOPLY is designed for a range of window and curtain setups. Suitability depends on your window dimensions,
-          existing hardware, and installation conditions.
-        </p>
-        <p>The best way to confirm compatibility is through a measurement and assessment.</p>
-      </>
-    ),
-  },
-  {
-    question: 'What makes TOPLY different?',
-    answer: (
-      <>
-        <p>TOPLY focuses on the detail that is often overlooked.</p>
-        <p>
-          Instead of leaving curtain rods and brackets exposed, TOPLY brings them together into a refined, finished
-          system designed to make your room feel more complete.
-        </p>
-        <p className="faq-tagline">A more beautiful room starts here.</p>
-      </>
-    ),
-  },
+function Bar({ hung, finish }: { hung: boolean; finish: Finish }) {
+  return (
+    <header className={`bar${hung ? ' is-hung' : ''}`} data-tone={hung ? finish.tone : 'light'}>
+      <div className="bar-pelmet" aria-hidden="true">
+        <div className="bar-face" style={{ background: swatch(finish) }} />
+      </div>
+      <a href="#top" className="bar-logo">
+        <img src="/logo-big.png" alt="TOPLY, back to top" width="2170" height="725" />
+      </a>
+      <nav aria-label="Main">
+        <a href="#collections">Collections</a>
+        <a href="#finishes">Materials &amp; Colours</a>
+        <a href="#live-look">Live Look</a>
+        <a href="#invite" className="bar-invite">
+          Invite TOPLY
+        </a>
+      </nav>
+    </header>
+  )
+}
+
+function Collections({ design, onDesign }: { design: Design; onDesign: (d: Design) => void }) {
+  return (
+    <section id="collections" className="collections" aria-labelledby="collections-title">
+      <h2 id="collections-title">Collections</h2>
+      <div className="panels">
+        {DESIGNS.map((d) => (
+          <article key={d.id} className={`panel${d === design ? ' is-open' : ''}`}>
+            <img src={`/renders/room-${d.id}.webp`} alt={`${d.name} pelmet above full-length curtains`} loading="lazy" />
+            <button type="button" className="panel-pick" aria-pressed={d === design} onClick={() => onDesign(d)}>
+              <span>{d.name}</span>
+            </button>
+            <div className="panel-more">
+              <p>{d.line}</p>
+              <a href="#finishes" aria-label={`View finishes for ${d.name}`} onClick={() => onDesign(d)}>
+                View finishes
+              </a>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function BeforeAfter() {
+  const [split, setSplit] = useState(50)
+  return (
+    <section id="before-after" className="before-after" aria-labelledby="before-after-title">
+      <h2 id="before-after-title">Before &amp; After</h2>
+      <div className="compare">
+        <img src="/renders/ba-after.webp" alt="The same room, warm and sunlit, with a curved walnut TOPLY pelmet" loading="lazy" />
+        <img
+          src="/renders/ba-before.webp"
+          alt="A grey, flat room with a bare curtain rod"
+          loading="lazy"
+          style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
+        />
+        <span className="compare-line" style={{ left: `${split}%` }} aria-hidden="true" />
+        <span className="compare-tag" style={{ opacity: Number(split > 14) }}>
+          Before
+        </span>
+        <span className="compare-tag" style={{ opacity: Number(split < 82) }}>
+          With TOPLY
+        </span>
+        <input
+          type="range"
+          min="0"
+          max="100"
+          step="0.5"
+          value={split}
+          aria-label="Slide between before and with TOPLY"
+          onChange={(e) => setSplit(Number(e.target.value))}
+        />
+      </div>
+    </section>
+  )
+}
+
+type Choice = { design: Design; finish: Finish }
+
+function Finishes({
+  design,
+  finish,
+  onDesign,
+  onFinish,
+}: Choice & { onDesign: (d: Design) => void; onFinish: (f: Finish) => void }) {
+  const src = finishImage(design, finish)
+  // The previous render stays underneath while the next one fades in.
+  const [shown, setShown] = useState(src)
+  const label = `${design.name} in ${finish.name}`
+  return (
+    <section id="finishes" className="finishes" aria-labelledby="finishes-title">
+      <div className="finish-stage">
+        <img src={shown} alt="" loading="lazy" />
+        {src !== shown && (
+          <img
+            key={src}
+            src={src}
+            alt=""
+            className="is-arriving"
+            onLoad={(e) => e.currentTarget.classList.add('is-loaded')}
+            onAnimationEnd={() => setShown(src)}
+          />
+        )}
+        <span className="sr-only" role="img" aria-label={`Close view of ${label}`} />
+      </div>
+      <div className="finish-body">
+        <div className="finish-title">
+          <h2 id="finishes-title">Materials &amp; Colours</h2>
+          <p>Find a finish that suits your home.</p>
+        </div>
+        <div className="finish-controls">
+          <fieldset className="swatches">
+            <legend className="sr-only">Finish</legend>
+            {FINISHES.map((f) => (
+              <label key={f.id}>
+                <input type="radio" name="finish" className="sr-only" checked={f === finish} onChange={() => onFinish(f)} />
+                <span className="swatch" style={{ background: swatch(f) }} />
+                {f.name}
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className="designs">
+            <legend className="sr-only">Collection</legend>
+            {DESIGNS.map((d) => (
+              <label key={d.id}>
+                <input type="radio" name="design" className="sr-only" checked={d === design} onChange={() => onDesign(d)} />
+                <span>
+                  <svg viewBox="0 0 64 20" aria-hidden="true">
+                    <path d={d.shape} />
+                  </svg>
+                  {d.name}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="finish-choice" aria-live="polite">
+            {label}
+          </p>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+const TABLET_WIDTH = 48
+const TABLET_MAX = 52
+
+function LiveLook() {
+  const [x, setX] = useState(34)
+  return (
+    <section id="live-look" className="live-look" aria-labelledby="live-look-title">
+      <div className="live-copy">
+        <h2 id="live-look-title">Live Look</h2>
+        <p>See TOPLY on your own windows during your home consultation.</p>
+        <a href="/measure">Try it now with a photo</a>
+      </div>
+      <div className="live-view">
+        <div className="live-room" style={{ '--x': `${x}cqw` } as CSSProperties}>
+          <img src={PLATES.bare} alt="A room with a bare curtain rod" loading="lazy" />
+          <div className="tablet">
+            <img src={PLATES.sun} alt="The same window on a tablet, with a TOPLY pelmet in place" loading="lazy" />
+          </div>
+          <input
+            type="range"
+            min="0"
+            max={TABLET_MAX}
+            step="0.5"
+            value={x}
+            aria-label="Move the tablet across the room"
+            onChange={(e) => setX(Number(e.target.value))}
+            onPointerMove={(e) => {
+              if (e.pointerType !== 'mouse') return
+              const box = e.currentTarget.getBoundingClientRect()
+              const at = ((e.clientX - box.left) / box.width) * 100
+              setX(Math.min(TABLET_MAX, Math.max(0, at - TABLET_WIDTH / 2)))
+            }}
+          />
+        </div>
+      </div>
+    </section>
+  )
+}
+
+const QUESTIONS = [
+  { q: 'Will it fit my window?', a: 'TOPLY suits a range of windows and curtain setups, and is made to measure. We confirm yours at home.' },
+  { q: 'Can I keep my curtain rod?', a: 'Often, yes. It depends on the rod, its brackets and the space around them.' },
+  { q: 'How long does it take to install?', a: 'About 15 minutes a window, depending on its size and the wall.' },
 ]
 
-function Faq() {
+function Questions() {
   return (
-    <section id="faq" className="faq-section">
-      <span className="section-rule" aria-hidden="true" />
-      <div className="faq-copy">
-        <p className="chapter-kicker">FAQ</p>
-        <h2>Frequently Asked Questions</h2>
-        <p>Everything you need to know about TOPLY.</p>
-      </div>
-      <div className="faq-list">
-        {FAQS.map((item, i) => (
-          <details key={item.question} className="faq-item">
-            <summary className="faq-question">
-              <span className="faq-num">{String(i + 1).padStart(2, '0')}</span>
-              <span className="faq-q">{item.question}</span>
-            </summary>
-            <div className="faq-answer">{item.answer}</div>
+    <section id="questions" className="questions" aria-labelledby="questions-title">
+      <h2 id="questions-title">Good to know</h2>
+      <div>
+        {QUESTIONS.map(({ q, a }) => (
+          <details key={q} name="questions">
+            <summary>{q}</summary>
+            <p>{a}</p>
           </details>
         ))}
       </div>
@@ -700,32 +416,118 @@ function Faq() {
   )
 }
 
-const SOCIALS = [
-  ['Instagram', 'https://www.instagram.com/'],
-  ['Facebook', 'https://www.facebook.com/'],
-  ['YouTube', 'https://www.youtube.com/'],
-  ['Linkedin', 'https://www.linkedin.com/'],
-  ['X', 'https://x.com/'],
-]
+type Invitation = Record<'name' | 'mobile' | 'locality' | 'home' | 'design' | 'finish', string>
+type InviteStatus = 'idle' | 'sending' | 'sent' | 'not-connected' | 'failed'
 
-function Footer() {
+// TODO: no lead endpoint yet. Post the invitation here and return 'sent' only once it is accepted.
+async function sendInvitation(_invitation: Invitation): Promise<InviteStatus> {
+  return 'not-connected'
+}
+
+const HOMES = ['1 BHK', '2 BHK', '3 BHK', '4 BHK', 'Other']
+const STATUS_TEXT: Record<InviteStatus, string> = {
+  idle: '',
+  sending: 'Sending your invitation.',
+  sent: 'Invitation sent. We will be in touch to arrange a time.',
+  'not-connected': 'This form is not connected yet, so nothing was sent.',
+  failed: 'Your invitation did not go through. Check your connection and try again.',
+}
+
+function Invite({ design, finish }: Choice) {
+  const [status, setStatus] = useState<InviteStatus>('idle')
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = new FormData(form)
+    const field = (key: string) => String(data.get(key) ?? '').trim()
+    setStatus('sending')
+    try {
+      const result = await sendInvitation({
+        name: field('name'),
+        mobile: field('mobile'),
+        locality: field('locality'),
+        home: field('home'),
+        design: design.name,
+        finish: finish.name,
+      })
+      setStatus(result)
+      if (result === 'sent') form.reset()
+    } catch (err) {
+      console.error(err)
+      setStatus('failed')
+    }
+  }
+
   return (
-    <footer className="site-footer">
-      <span className="section-rule footer-rule" aria-hidden="true" />
-      <div className="footer-row">
-        <img src="/logo-big.png" alt="TOPLY" className="footer-logo" />
-        <nav className="footer-nav" aria-label="Footer">
-          <a href="#about">About</a>
-          <a href="#faq">FAQ</a>
-          <a href="#contact">Contact</a>
-          {SOCIALS.map(([label, href]) => (
-            <a key={label} href={href} target="_blank" rel="noreferrer">
-              {label}
-            </a>
-          ))}
-        </nav>
-      </div>
-      <p className="footer-copy">© 2026 A brand by Form &amp; Finish Private Limited</p>
-    </footer>
+    <section id="invite" className="invite" aria-labelledby="invite-title">
+      <img className="invite-room" src={finishImage(design, finish)} alt="" loading="lazy" />
+      <form onSubmit={submit}>
+        <h2 id="invite-title">TOPLY at Home</h2>
+        <p>Explore collections, experience materials and find the right TOPLY for your windows.</p>
+        <label>
+          Your name
+          <input name="name" autoComplete="name" required />
+        </label>
+        <label>
+          Mobile number
+          <input name="mobile" type="tel" autoComplete="tel" required pattern="[0-9+ ]{10,16}" title="Enter at least 10 digits" />
+        </label>
+        <label>
+          Apartment or locality
+          <input name="locality" autoComplete="address-level3" required />
+        </label>
+        <label>
+          Home type
+          <select name="home" defaultValue="2 BHK">
+            {HOMES.map((h) => (
+              <option key={h}>{h}</option>
+            ))}
+          </select>
+        </label>
+        <p className="invite-choice">
+          {design.name} in {finish.name}. <a href="#finishes">Change</a>
+        </p>
+        <button className="btn" disabled={status === 'sending'}>
+          Invite TOPLY
+        </button>
+        <p className="invite-status" role="status">
+          {STATUS_TEXT[status]}
+        </p>
+      </form>
+    </section>
+  )
+}
+
+export default function Landing() {
+  const [hung, setHung] = useState(false)
+  const [design, setDesign] = useState(DESIGNS[0])
+  const [finish, setFinish] = useState(FINISHES[0])
+
+  return (
+    <div id="top" className="landing">
+      <Bar hung={hung} finish={finish} />
+      <main>
+        <ScrollFilm onSeated={setHung} />
+        <section className="detail" aria-labelledby="detail-title">
+          <img src="/renders/detail-aurora-walnut.webp" alt="The curved end of a walnut TOPLY pelmet above a linen curtain" />
+          <div>
+            <h2 id="detail-title">Only fabric and light.</h2>
+            <p>Made to measure. Professionally installed.</p>
+          </div>
+        </section>
+        <Collections design={design} onDesign={setDesign} />
+        <BeforeAfter />
+        <Finishes design={design} finish={finish} onDesign={setDesign} onFinish={setFinish} />
+        <LiveLook />
+        <Questions />
+        <Invite design={design} finish={finish} />
+      </main>
+      <footer className="foot">
+        <img src="/logo-big.png" alt="TOPLY" width="2170" height="725" />
+        <p>The final touch.</p>
+        <p>© 2026 A brand by Form &amp; Finish Private Limited. Product images are illustrative.</p>
+      </footer>
+    </div>
   )
 }
